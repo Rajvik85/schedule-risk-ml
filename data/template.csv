@@ -1,0 +1,3 @@
+project_id,activity_id,activity_name,wbs_path,discipline,planned_start,planned_finish,planned_duration,predecessors,calendar,contractor,crew_size,procurement_dependency,weather_sensitive,execution_season,complexity_score,percent_complete,data_date,actual_start,actual_finish
+DEMO,A100,Issue project notice to proceed,DEMO>Project,PROC,2025-01-06,2025-01-06,0,,7d,Atlas EPC,0,false,false,COOL,1,100,2025-06-30,2025-01-06,2025-01-06
+
