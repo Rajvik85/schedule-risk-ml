@@ -5,11 +5,11 @@ from __future__ import annotations
 import json
 import mimetypes
 import re
+from collections.abc import Mapping
 from dataclasses import asdict, dataclass, field
 from difflib import SequenceMatcher
 from io import BytesIO
 from pathlib import Path
-from typing import Any, Mapping
 
 import pandas as pd
 
@@ -291,7 +291,7 @@ def parse_flexible_dates(series: pd.Series) -> tuple[pd.Series, list[str]]:
         if pd.isna(value) or str(value).strip() == "":
             parsed.append(pd.NaT)
             continue
-        if isinstance(value, (int, float)) and 1 <= float(value) <= 100_000:
+        if isinstance(value, int | float) and 1 <= float(value) <= 100_000:
             parsed.append(pd.Timestamp("1899-12-30") + pd.to_timedelta(value, unit="D"))
             continue
         text = str(value).strip()
@@ -300,7 +300,8 @@ def parse_flexible_dates(series: pd.Series) -> tuple[pd.Series, list[str]]:
             first, second = int(slash_match.group(1)), int(slash_match.group(2))
             if first <= 12 and second <= 12:
                 warnings.append(
-                    f"Row {index + 2}: '{text}' is ambiguous; interpreted as MM/DD/YYYY."
+                    f"Row {index + 2}: '{text}' is ambiguous; "
+                    "interpreted as MM/DD/YYYY."
                 )
         timestamp = pd.to_datetime(text, errors="coerce", dayfirst=False)
         if pd.isna(timestamp):
@@ -379,7 +380,9 @@ def validate_schedule(
             ValidationIssue(
                 row=None,
                 column=None,
-                problem=f"Schedule has {len(frame):,} rows; safe limit is {max_rows:,}.",
+                problem=(
+                    f"Schedule has {len(frame):,} rows; " f"safe limit is {max_rows:,}."
+                ),
                 fix_hint="Filter summary/LOE rows or split the schedule by project.",
             )
         )
@@ -466,7 +469,10 @@ def validate_schedule(
                 row=None,
                 column="predecessors",
                 problem=str(exc),
-                fix_hint="Review predecessor IDs/relationships and remove open ends or loops.",
+                fix_hint=(
+                    "Review predecessor IDs/relationships and remove open ends "
+                    "or loops."
+                ),
             )
         )
     return result

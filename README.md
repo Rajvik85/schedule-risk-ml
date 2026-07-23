@@ -1,6 +1,6 @@
 # Schedule Risk ML
 
-[![CI](https://github.com/OWNER/schedule-risk-ml/actions/workflows/ci.yml/badge.svg)](https://github.com/OWNER/schedule-risk-ml/actions/workflows/ci.yml)
+[![CI](https://github.com/Rajvik85/schedule-risk-ml/actions/workflows/ci.yml/badge.svg)](https://github.com/Rajvik85/schedule-risk-ml/actions/workflows/ci.yml)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776AB)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
@@ -10,7 +10,7 @@ completion forecasting, mitigation what-if analysis, and exportable risk
 reports. Every schedule and outcome in this repository is synthetic.
 
 This is the schedule-intelligence companion to
-**[evm-intelligence](https://github.com/OWNER/evm-intelligence)**:
+**[evm-intelligence](https://github.com/Rajvik85/evm-intelligence)**:
 cost intelligence + schedule intelligence = the project controls AI suite.
 
 ## Why it exists
@@ -40,12 +40,25 @@ flowchart LR
 python -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
-pip install -e .
 streamlit run app/Home.py
 ```
 
 Open the displayed local URL and choose **Load demo schedule**. The bundled
 schedule and model keep the money path offline and under two minutes.
+
+To reproduce any stage:
+
+```bash
+python run.py --generate
+python run.py --train
+python run.py --score
+python run.py --simulate
+# or run the complete sequence:
+python run.py --all
+```
+
+All tunable values—including the seed, thresholds, search budget, simulation
+budget, upload limits, and mitigation response—live in `config.yaml`.
 
 ### Docker
 
@@ -66,6 +79,10 @@ Then open `http://localhost:8501`.
 The app performs no session writes to shared project files. Uploaded data,
 models, and recovery artifacts remain in per-session state or a unique
 temporary directory.
+
+If a session or server restarts, restore the ZIP created by **Export everything
+computed** on any page. Completed schedule, risk, and simulation artifacts are
+checkpointed atomically inside a unique session directory.
 
 ## Screenshots
 
@@ -92,8 +109,50 @@ metadata cannot silently diverge.
 
 | Objective | Model | Naive baseline | Held-out result |
 |---|---|---|---|
-| Delay > 10 days | Gradient boosting F1 | Flag critical activities | generated in v1.0.0 |
-| Delay days | Gradient boosting MAE | Discipline mean | generated in v1.0.0 |
+| Delay > 10 days | F1 **0.623**, recall **0.953**, ROC-AUC **0.850** | F1 0.394, recall 0.318, ROC-AUC 0.583 | model wins; baseline is more precise (0.517 vs 0.463) |
+| Delay days | MAE **5.17 d**, RMSE **6.48 d** | MAE 6.79 d, RMSE 8.04 d | model reduces MAE by 24% |
+
+The classifier intentionally operates for recall. At its threshold, planners
+review more false alarms; the critical-path baseline is slightly more precise
+but misses over two-thirds of true major delays. See
+[ML methodology](docs/ML_METHODOLOGY.md) for the untouched holdout protocol,
+calibration, and threshold decision.
+
+## Quality gates
+
+```bash
+ruff check .
+black --check .
+pytest
+```
+
+The suite includes generator determinism, a hand-calculated CPM network,
+leakage guards, grouped training, statistical simulation sanity,
+mitigation math, structured validation, report exports, and Streamlit AppTest.
+Current source coverage is **86%**.
+
+## Documentation
+
+- [Canonical schema and synthetic data dictionary](docs/CANONICAL_SCHEMA.md)
+- [Scheduling domain primer](docs/DOMAIN_PRIMER.md)
+- [System design notes](docs/SYSTEM_NOTES.md)
+- [Code walkthrough](docs/CODE_WALKTHROUGH.md)
+- [ML methodology and model card](docs/ML_METHODOLOGY.md)
+- [UI guide](docs/UI_GUIDE.md)
+- [35 interview questions and answers](docs/QA_PREP.md)
+
+## Repository map
+
+```text
+data/                 synthetic history, live demo, upload template
+models/               regenerable model bundle and audit metadata
+src/schedule_risk/    domain, ML, simulation, mitigation, export modules
+app/                  Streamlit entry point, six pages, shared components
+tests/                unit, statistical, export, and AppTest smoke tests
+docs/                 teaching documents and screenshot checklist
+run.py                reproducible stage orchestrator
+config.yaml           single tunable-parameter source
+```
 
 ## Roadmap
 
@@ -111,4 +170,3 @@ metadata cannot silently diverge.
 ## License
 
 MIT. See [LICENSE](LICENSE).
-

@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import tempfile
 import zipfile
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pandas as pd
 import streamlit as st
 
@@ -131,7 +133,20 @@ def persist_session_artifacts() -> None:
             target = artifact_dir / f"{state_key}.csv"
             temporary = target.with_suffix(".csv.tmp")
             frame.to_csv(temporary, index=False)
+            with temporary.open("rb") as handle:
+                os.fsync(handle.fileno())
             temporary.replace(target)
+    simulation = st.session_state.get("simulation")
+    if hasattr(simulation, "to_serializable"):
+        simulation_target = artifact_dir / "simulation.json"
+        simulation_temporary = simulation_target.with_suffix(".json.tmp")
+        simulation_temporary.write_text(
+            json.dumps(simulation.to_serializable(), default=str, indent=2),
+            encoding="utf-8",
+        )
+        with simulation_temporary.open("rb") as handle:
+            os.fsync(handle.fileno())
+        simulation_temporary.replace(simulation_target)
     metadata = {
         "version": __version__,
         "model_ready": st.session_state.get("model_ready", False),
@@ -143,7 +158,87 @@ def persist_session_artifacts() -> None:
     temporary_json.write_text(
         json.dumps(metadata, default=str, indent=2), encoding="utf-8"
     )
+    with temporary_json.open("rb") as handle:
+        os.fsync(handle.fileno())
     temporary_json.replace(target_json)
+
+
+def restore_artifact_zip(content: bytes) -> list[str]:
+    """Restore CSV/JSON results from a previously exported recovery archive.
+
+    Archive members are read in memory, path traversal is rejected, and only
+    known artifact names are accepted.
+
+    Args:
+        content: Recovery ZIP bytes.
+
+    Returns:
+        Names of restored session objects.
+    """
+
+    if len(content) > 50 * 1024 * 1024:
+        raise ValueError("Recovery bundle exceeds the 50 MB safety limit.")
+    restored: list[str] = []
+    allowed = {
+        "schedule.csv": "schedule",
+        "risk_register.csv": "risk_register",
+        "simulation.json": "simulation",
+        "mitigation-comparison.json": None,
+        "session.json": None,
+    }
+    with zipfile.ZipFile(io.BytesIO(content)) as archive:
+        if len(archive.infolist()) > 10:
+            raise ValueError("Recovery bundle contains too many files.")
+        for member in archive.infolist():
+            name = Path(member.filename).name
+            if member.filename != name or name not in allowed:
+                raise ValueError(
+                    "Recovery bundle contains an unexpected or unsafe path."
+                )
+            if member.file_size > 40 * 1024 * 1024:
+                raise ValueError(f"Recovery artifact '{name}' is too large.")
+            state_key = allowed[name]
+            if state_key in {"schedule", "risk_register"}:
+                frame = pd.read_csv(io.BytesIO(archive.read(member)))
+                for column in (
+                    "planned_start",
+                    "planned_finish",
+                    "actual_start",
+                    "actual_finish",
+                    "data_date",
+                ):
+                    if column in frame:
+                        frame[column] = pd.to_datetime(frame[column], errors="coerce")
+                st.session_state[state_key] = frame
+                restored.append(str(state_key))
+            elif name == "session.json":
+                metadata = json.loads(archive.read(member))
+                st.session_state.model_ready = bool(
+                    metadata.get("model_ready", st.session_state.model_ready)
+                )
+            elif name == "simulation.json":
+                from schedule_risk.montecarlo import SimulationResult
+
+                payload = json.loads(archive.read(member))
+                summary = payload["summary"]
+                for key in ("planned_finish", "p50_date", "p80_date", "p90_date"):
+                    summary[key] = pd.Timestamp(summary[key])
+                st.session_state.simulation = SimulationResult(
+                    finish_offsets=np.asarray(payload["finish_offsets"], dtype=float),
+                    finish_dates=pd.Series(
+                        pd.to_datetime(payload["finish_dates"]),
+                        name="finish_date",
+                    ),
+                    summary=summary,
+                    criticality_index=pd.DataFrame(payload["criticality_index"]),
+                    tornado=pd.DataFrame(payload["tornado"]),
+                    completed_iterations=int(payload["completed_iterations"]),
+                    requested_iterations=int(payload["requested_iterations"]),
+                    provisional=bool(payload["provisional"]),
+                )
+                restored.append("simulation")
+    persist_session_artifacts()
+    return restored
 
 
 def build_artifact_zip() -> bytes:
@@ -159,7 +254,28 @@ def build_artifact_zip() -> bytes:
         if simulation is not None:
             archive.writestr(
                 "simulation.json",
-                json.dumps(simulation, default=str, indent=2),
+                json.dumps(
+                    (
+                        simulation.to_serializable()
+                        if hasattr(simulation, "to_serializable")
+                        else simulation
+                    ),
+                    default=str,
+                    indent=2,
+                ),
+            )
+        mitigation = st.session_state.get("latest_mitigation")
+        if mitigation is not None and hasattr(mitigation, "comparison"):
+            archive.writestr(
+                "mitigation-comparison.json",
+                json.dumps(
+                    {
+                        "comparison": mitigation.comparison,
+                        "cost_notes": mitigation.cost_notes,
+                    },
+                    default=str,
+                    indent=2,
+                ),
             )
         archive.writestr(
             "session.json",

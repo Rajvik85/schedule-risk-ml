@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "schedule-risk-ml"
-version = "0.1.0"
+version = "1.0.0"
 description = "Activity-level schedule delay risk prediction for P6-style EPC schedules"
 readme = "README.md"
 requires-python = ">=3.11,<3.14"
@@ -48,4 +48,3 @@ select = ["E", "F", "I", "B", "UP"]
 testpaths = ["tests"]
 addopts = "-q --strict-markers --cov=src/schedule_risk --cov-report=term-missing --cov-fail-under=80"
 pythonpath = ["src", "."]
-

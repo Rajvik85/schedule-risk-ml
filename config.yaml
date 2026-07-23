@@ -1,4 +1,4 @@
-version: "0.1.0"
+version: "1.0.0"
 seed: 42
 
 paths:
@@ -21,7 +21,8 @@ model:
   search_iterations: 6
   delay_threshold_days: 10
   operating_threshold: 0.42
-  n_jobs: -1
+  minimum_precision: 0.45
+  n_jobs: 1
 
 risk:
   high_probability: 0.65
@@ -36,6 +37,7 @@ monte_carlo:
   iterations: 1200
   minimum_iterations: 250
   residual_std_days: 5.0
+  duration_impact_fraction: 0.08
   timeout_seconds: 28
   batch_size: 100
 
